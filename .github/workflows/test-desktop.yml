@@ -7,25 +7,21 @@ jobs:
   macos-desktop:
     runs-on: macos-latest
     steps:
-      - name: Create VNC user, enable Screen Sharing, and wake GUI
+      - name: Enable VNC on active runner desktop & wake display
         run: |
-          # 1. Create admin user 'vncuser' with password 'vncpass'
-          sudo sysadminctl -addUser vncuser -fullName "VNC User" -password "vncpass" -admin
-          sudo createhomedir -c -u vncuser
-
-          # 2. Configure Screen Sharing & VNC password
+          # 1. Grant VNC access to the existing 'runner' GUI user without killing WindowServer
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
-            -configure -access -on -allowAccessFor -allUsers -privs -all \
+            -configure -access -on -allowAccessFor -specifiedUsers -specifiedUsers runner -privs -all \
             -clientopts -setvnclegacy -vnclegacy yes -setvncpw -vncpw "vncpass"
           
           sudo defaults write /var/db/launchd.db/com.apple.launchd/overrides.plist com.apple.screensharing -dict Disabled -bool false
           sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist
 
-          # 3. Wake the display and kick WindowServer so a GUI session renders
+          # 2. Prevent display sleep and wake the active GUI console
           caffeinate -u -t 1800 &
-          sudo defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser "vncuser"
-          sudo killall -HUP WindowServer || true
-          sleep 5
+          osascript -e 'tell application "System Events" to key code 123' || true
+          sleep 3
+          sudo lsof -nP -iTCP:5900 -sTCP:LISTEN
 
       - name: Connect via Tailscale
         env:
@@ -37,6 +33,6 @@ jobs:
           sudo tailscale up --authkey="$TAILSCALE_AUTHKEY" --hostname="github-mac"
           echo "========================================================"
           echo "Tailscale IP: $(tailscale ip -4)"
-          echo "VNC Username: vncuser | Password / VNC Password: vncpass"
+          echo "VNC Password: vncpass"
           echo "========================================================"
           sleep 1800

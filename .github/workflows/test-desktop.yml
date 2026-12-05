@@ -7,24 +7,31 @@ jobs:
   macos-desktop:
     runs-on: macos-latest
     steps:
-      - name: Create VNC user and enable macOS Screen Sharing
+      - name: Create VNC user and start Screen Sharing
         run: |
+          # 1. Create admin user 'vncuser' with password 'vncpass'
           sudo sysadminctl -addUser vncuser -fullName "VNC User" -password "vncpass" -admin
           sudo createhomedir -c -u vncuser
 
+          # 2. Configure VNC legacy password and enable Screen Sharing daemon via launchctl
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
-            -activate -configure -access -on -allowAccessFor -allUsers -privs -all \
-            -clientopts -setvnclegacy -vnclegacy yes -setvncpw -vncpw "vncpass" \
-            -restart -agent
+            -configure -access -on -allowAccessFor -allUsers -privs -all \
+            -clientopts -setvnclegacy -vnclegacy yes -setvncpw -vncpw "vncpass"
+          
+          sudo defaults write /var/db/launchd.db/com.apple.launchd/overrides.plist com.apple.screensharing -dict Disabled -bool false
+          sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist
+
+          # 3. Verify port 5900 is actively listening before proceeding
+          sleep 3
+          sudo lsof -nP -iTCP:5900 -sTCP:LISTEN
 
       - name: Start Pinggy TCP Tunnel
         run: |
-          # Start a 60-minute TCP tunnel on port 5900 using built-in SSH
-          ssh -p 443 -o StrictHostKeyChecking=no -R0:localhost:5900 tcp@a.pinggy.io > pinggy.log 2>&1 &
+          # Note: use tcp@free.pinggy.io (or tcp@a.pinggy.io) with ServerAliveInterval so the tunnel stays alive
+          ssh -p 443 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R0:127.0.0.1:5900 tcp@free.pinggy.io > pinggy.log 2>&1 &
           sleep 6
           echo "========================================================"
           cat pinggy.log
           echo "VNC Username: vncuser | Password / VNC Password: vncpass"
           echo "========================================================"
-          # Keep the Mac desktop alive for 30 minutes
           sleep 1800

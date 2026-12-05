@@ -7,11 +7,13 @@ jobs:
   macos-desktop:
     runs-on: macos-latest
     steps:
-      - name: Create VNC user and start Screen Sharing
+      - name: Create VNC user, enable Screen Sharing, and wake GUI
         run: |
+          # 1. Create admin user 'vncuser' with password 'vncpass'
           sudo sysadminctl -addUser vncuser -fullName "VNC User" -password "vncpass" -admin
           sudo createhomedir -c -u vncuser
 
+          # 2. Configure Screen Sharing & VNC password
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
             -configure -access -on -allowAccessFor -allUsers -privs -all \
             -clientopts -setvnclegacy -vnclegacy yes -setvncpw -vncpw "vncpass"
@@ -19,8 +21,11 @@ jobs:
           sudo defaults write /var/db/launchd.db/com.apple.launchd/overrides.plist com.apple.screensharing -dict Disabled -bool false
           sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist
 
-          sleep 3
-          sudo lsof -nP -iTCP:5900 -sTCP:LISTEN
+          # 3. Wake the display and kick WindowServer so a GUI session renders
+          caffeinate -u -t 1800 &
+          sudo defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser "vncuser"
+          sudo killall -HUP WindowServer || true
+          sleep 5
 
       - name: Connect via Tailscale
         env:

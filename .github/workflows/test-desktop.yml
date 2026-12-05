@@ -22,14 +22,16 @@ jobs:
           sleep 3
           sudo lsof -nP -iTCP:5900 -sTCP:LISTEN
 
-      - name: Start bore TCP Tunnel
+      - name: Connect via Tailscale
+        env:
+          TAILSCALE_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
         run: |
-          brew install bore-cli
-          bore local 5900 --to bore.pub > bore.log 2>&1 &
-          sleep 4
+          brew install tailscale
+          sudo tailscaled &
+          sleep 3
+          sudo tailscale up --authkey="$TAILSCALE_AUTHKEY" --hostname="github-mac"
           echo "========================================================"
-          cat bore.log
+          echo "Tailscale IP: $(tailscale ip -4)"
           echo "VNC Username: vncuser | Password / VNC Password: vncpass"
           echo "========================================================"
-          # Keep the runner and tunnel alive for 30 minutes
           sleep 1800
